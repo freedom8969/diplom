@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Recreates the whole system from this repository on any machine with Docker:
 #
-#   git clone https://gitlab.com/maxfediura/maksik_diplom.git && cd maksik_diplom
+#   git clone https://github.com/freedom8969/diplom.git && cd diplom
 #   cp /path/to/your/saved/.env .env      # tokens and passwords (not in git)
 #   ./scripts/bootstrap.sh
 #
@@ -46,7 +46,7 @@ kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --server-side --force-conflicts -n argocd \
   -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 kubectl rollout status deploy/argocd-repo-server -n argocd --timeout=300s
-RESTART=0 ./scripts/apply-secrets.sh      # .env -> Secrets (incl. GitLab access for ArgoCD)
+RESTART=0 ./scripts/apply-secrets.sh      # .env -> Secrets (incl. GitHub access for ArgoCD)
 kubectl apply -f infra/argocd/root.yaml
 
 # ------------------------------------------------------------------ wait for the sync

@@ -16,7 +16,7 @@ spec:
       releaseName: prometheus-stack
       valueFiles:
       - $values/infra/monitoring/prometheus-values.yaml
-  - repoURL: https://gitlab.com/maxfediura/maksik_diplom.git
+  - repoURL: https://github.com/freedom8969/diplom.git
     targetRevision: HEAD
     ref: values
   destination:

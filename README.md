@@ -26,7 +26,7 @@ Wokwi (ESP32) → ngrok → EMQX → ingestion-service (FastAPI) → TimescaleDB
 1883, ~8 ГБ RAM для Docker.
 
 ```bash
-git clone https://gitlab.com/maxfediura/maksik_diplom.git && cd maksik_diplom
+git clone https://github.com/freedom8969/diplom.git && cd diplom
 cp /шлях/до/збереженого/.env .env   # усі токени й паролі (не в git)
 ./scripts/bootstrap.sh              # ~15 хв при першому запуску
 ```
@@ -189,4 +189,4 @@ for s in ingestion-service telegram-bot device-simulator; do
   (cd services/$s && pip install -q -r requirements-dev.txt && python -m pytest -q)
 done
 ```
-Ті самі тести запускає GitLab CI (`.gitlab-ci.yml`) перед збіркою образів.
+Ті самі тести запускає GitHub Actions (`.github/workflows/ci.yml`) перед збіркою образів.

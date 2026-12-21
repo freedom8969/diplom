@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: 'https://gitlab.com/maxfediura/maksik_diplom.git' 
+    repoURL: https://github.com/freedom8969/diplom.git
     targetRevision: HEAD
     path: infra/manifests
   destination:

@@ -22,7 +22,8 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$ENV_FILE"
 
 missing=""
-for v in GITLAB_USERNAME GITLAB_TOKEN TELEGRAM_BOT_TOKEN NGROK_AUTHTOKEN POSTGRES_PASSWORD \
+# GITHUB_USERNAME / GITHUB_TOKEN are optional: a public repository needs no credentials.
+for v in GITHUB_REPO_URL TELEGRAM_BOT_TOKEN NGROK_AUTHTOKEN POSTGRES_PASSWORD \
          MQTT_SERVICE_PASSWORD REGISTRATION_API_TOKEN GRAFANA_ADMIN_PASSWORD \
          EMQX_DASHBOARD_PASSWORD ARGOCD_ADMIN_PASSWORD WEB_PASSWORD; do
   [ -n "${!v:-}" ] || missing="$missing $v"
@@ -51,9 +52,11 @@ secret() {
 }
 
 echo "Applying secrets from $ENV_FILE:"
-secret argocd gitlab-maksik-diplom-repo type=git url="$GITLAB_REPO_URL" \
-  username="$GITLAB_USERNAME" password="$GITLAB_TOKEN"
-kubectl label secret gitlab-maksik-diplom-repo -n argocd --overwrite \
+# The repository moved from GitLab to GitHub: drop the old credentials.
+kubectl delete secret gitlab-maksik-diplom-repo -n argocd --ignore-not-found >/dev/null
+secret argocd github-diplom-repo type=git url="$GITHUB_REPO_URL" \
+  username="$GITHUB_USERNAME" password="$GITHUB_TOKEN"
+kubectl label secret github-diplom-repo -n argocd --overwrite \
   argocd.argoproj.io/secret-type=repository >/dev/null
 
 secret iot-infra telegram-secret TELEGRAM_BOT_TOKEN="$TELEGRAM_BOT_TOKEN" \

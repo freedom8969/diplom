@@ -18,7 +18,7 @@ spec:
       releaseName: ingress-nginx
       valueFiles:
       - $values/infra/ingress/ingress-nginx-values.yaml
-  - repoURL: https://gitlab.com/maxfediura/maksik_diplom.git
+  - repoURL: https://github.com/freedom8969/diplom.git
     targetRevision: HEAD
     ref: values
   destination:

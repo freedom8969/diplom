@@ -15,7 +15,7 @@
 
 | Змінна в `.env` | Secret | Хто використовує |
 | :--- | :--- | :--- |
-| `GITLAB_USERNAME`, `GITLAB_TOKEN` | `argocd/gitlab-maksik-diplom-repo` | ArgoCD (доступ до репозиторію) |
+| `GITHUB_USERNAME`, `GITHUB_TOKEN` | `argocd/github-diplom-repo` | ArgoCD (доступ до репозиторію) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS` | `iot-infra/telegram-secret` | telegram-bot |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID` | `monitoring/alertmanager-telegram` | Alertmanager (сповіщення в Telegram) |
 | `NGROK_AUTHTOKEN` | `iot-infra/ngrok-authtoken` | ngrok (тунель для Wokwi) |
@@ -44,7 +44,7 @@
 
 Раніше секрети лежали в маніфестах. Вони лишаються в **історії git**, тому
 після переходу на `.env` їх варто **перевипустити**: токен бота
-(@BotFather → `/revoke`), токен ngrok (dashboard.ngrok.com), GitLab PAT;
+(@BotFather → `/revoke`), токен ngrok (dashboard.ngrok.com), GitHub PAT;
 нові значення внести в `.env` і виконати `./scripts/apply-secrets.sh`.
 Пароль TimescaleDB задається при створенні бази: у наявній базі його
 змінюють командою `ALTER USER postgres PASSWORD '...'` разом із `.env`.

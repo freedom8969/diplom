@@ -1,0 +1,55 @@
+# Tests of every service, then images built and pushed to the GitHub Container
+# Registry (ghcr.io/<owner>/<repo>/<service>), tagged with the commit SHA
+# (immutable) and latest. Images are built only on the default branch.
+# The local kind cluster does not pull from here: bootstrap.sh builds the
+# images itself (imagePullPolicy: IfNotPresent).
+name: CI
+
+on:
+  push:
+    paths: ["services/**", ".github/workflows/ci.yml"]
+  pull_request:
+    paths: ["services/**", ".github/workflows/ci.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ingestion-service, telegram-bot, device-simulator]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test ${{ matrix.service }}
+        working-directory: services/${{ matrix.service }}
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -q tests
+
+  build:
+    needs: test
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: [ingestion-service, telegram-bot, device-simulator]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ${{ matrix.service }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}"
+          sha="${GITHUB_SHA::8}"
+          docker build -t "$image:$sha" -t "$image:latest" "services/${{ matrix.service }}"
+          docker push "$image:$sha"
+          docker push "$image:latest"
