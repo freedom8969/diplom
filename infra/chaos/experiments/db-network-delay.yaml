@@ -1,0 +1,32 @@
+# Сценарій 4: деградація мережі БД (+200 мс ± 50 мс на кожен вихідний пакет
+# timescaledb-0, тобто на кожну відповідь клієнтам), 180 с.
+# Очікування: зростання латентності (порушення latency SLO), падіння
+# пропускної здатності однієї репліки.
+#
+# Затримка навішується на под БД, а не на ingestion з target: ingestion
+# звертається до БД через ClusterIP Service, а фільтр Chaos Mesh за IP
+# цільового пода такі пакети не бачить (DNAT відбувається вже на вузлі) -
+# перша версія сценарію не дала жодного ефекту (p95 9.7 -> 9.9 мс).
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: db-network-delay
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Деградація мережі БД"
+    experiment.iot/fault: "+200 мс ± 50 мс на кожну відповідь БД, 180 с"
+    experiment.iot/checks: "деградація латентності, latency SLO, пропускна здатність"
+    experiment.iot/hypothesis: "p95 зростає до ~1 с; одна репліка не встигає, кілька реплік поглинають деградацію"
+spec:
+  action: delay
+  mode: all
+  duration: "180s"
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: timescaledb
+  direction: to
+  delay:
+    latency: "200ms"
+    jitter: "50ms"
+    correlation: "25"

@@ -1,0 +1,21 @@
+# Сценарій 3: БД недоступна 60 с (контейнер замінюється на "pause").
+# Очікування: status="error" зростає, /ready -> 503, після відновлення пул
+# з'єднань сам перепідключається.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: db-pod-failure
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Недоступність БД 60 с"
+    experiment.iot/fault: "контейнер TimescaleDB замінено на pause на 60 с"
+    experiment.iot/checks: "плавна деградація: кеш реєстру, буфер запису, відновлення пулу"
+    experiment.iot/hypothesis: "телеметрія буферизується в пам'яті й дописується після відновлення БД, втрат немає"
+spec:
+  action: pod-failure
+  mode: one
+  duration: "60s"
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: timescaledb

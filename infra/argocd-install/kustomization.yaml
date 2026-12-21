@@ -1,0 +1,8 @@
+# ArgoCD itself. A kustomization that pulls only install.yaml: pointing the
+# Application at the argo-cd GitHub repository made repo-server clone the whole
+# (very large) repo and time out (ComparisonError: DeadlineExceeded).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.3/manifests/install.yaml

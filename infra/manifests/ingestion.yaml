@@ -1,0 +1,231 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-service
+  namespace: iot-infra
+  labels:
+    app: ingestion-service
+spec:
+  # replicas is managed by KEDA (ingestion-scaledobject.yaml)
+  selector:
+    matchLabels:
+      app: ingestion-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: ingestion-service
+    spec:
+      containers:
+      - name: ingestion-service
+        image: ingestion-service:v12
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: DB_HOST
+          value: "timescaledb-service"
+        - name: DB_NAME
+          value: "telemetry_db"
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: timescaledb-secret
+              key: POSTGRES_USER
+        - name: DB_PASS
+          valueFrom:
+            secretKeyRef:
+              name: timescaledb-secret
+              key: POSTGRES_PASSWORD
+        - name: MQTT_BROKER
+          value: "emqx-service"
+        - name: MQTT_PORT
+          value: "1883"
+        # Shared subscription: every message goes to exactly one replica.
+        - name: MQTT_SHARED_GROUP
+          value: "ingestion"
+        # Required by the API calls that change devices (REGISTRATION_API_TOKEN in .env).
+        - name: REGISTRATION_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: api-token
+              key: REGISTRATION_API_TOKEN
+              optional: true
+        envFrom:
+        - secretRef:
+            name: ingestion-mqtt-credentials
+        ports:
+        - containerPort: 8000
+          name: http
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 15
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        resources:
+          limits:
+            cpu: "300m"
+            memory: "256Mi"
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion-service
+  namespace: iot-infra
+  # the ServiceMonitor selects Services (not pods) by this label
+  labels:
+    app: ingestion-service
+spec:
+  selector:
+    app: ingestion-service
+  ports:
+  # the ServiceMonitor selects the port by its name
+  - name: http
+    port: 8000
+    targetPort: 8000
+---
+# REST API (Swagger UI: http://api.iot.local/docs)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingestion-ingress
+  namespace: iot-infra
+  annotations:
+    # Login/password from .env (WEB_USER / WEB_PASSWORD), Secret web-basic-auth
+    # is created by scripts/apply-secrets.sh.
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: web-basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "IoT SRE"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.iot.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingestion-service
+                port:
+                  number: 8000
+---
+# EMQX authentication / authorization backend: the same image with the MQTT
+# consumer disabled, 2 replicas. Separate from the consumer so that MQTT logins
+# keep working while ingestion pods restart (in the "ingestion-pod-kill"
+# experiment a shared backend caused a 70 s outage).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt-auth
+  namespace: iot-infra
+  labels:
+    app: mqtt-auth
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mqtt-auth
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: mqtt-auth
+    spec:
+      containers:
+      - name: mqtt-auth
+        image: ingestion-service:v12
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MQTT_CONSUMER_ENABLED
+          value: "false"
+        - name: DB_HOST
+          value: "timescaledb-service"
+        - name: DB_NAME
+          value: "telemetry_db"
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: timescaledb-secret
+              key: POSTGRES_USER
+        - name: DB_PASS
+          valueFrom:
+            secretKeyRef:
+              name: timescaledb-secret
+              key: POSTGRES_PASSWORD
+        - name: DB_POOL_MAX
+          value: "5"
+        envFrom:
+        - secretRef:
+            name: ingestion-mqtt-credentials
+        ports:
+        - containerPort: 8000
+          name: http
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 2
+          failureThreshold: 15
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        resources:
+          limits:
+            cpu: "200m"
+            memory: "192Mi"
+          requests:
+            cpu: "50m"
+            memory: "96Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mqtt-auth
+  namespace: iot-infra
+  labels:
+    app: mqtt-auth
+spec:
+  selector:
+    app: mqtt-auth
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000

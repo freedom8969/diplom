@@ -1,0 +1,20 @@
+# Сценарій 2: загибель MQTT-брокера (єдина репліка - single point of failure).
+# Очікування: повна недоступність до перезапуску EMQX, потім автоматичне
+# перепідключення пристроїв і ingestion-service.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: emqx-pod-kill
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Загибель MQTT-брокера"
+    experiment.iot/fault: "kill єдиного пода EMQX"
+    experiment.iot/checks: "SPOF, перепідключення пристроїв і сервісу"
+    experiment.iot/hypothesis: "повна недоступність до перезапуску EMQX, потім автоматичне перепідключення всіх клієнтів"
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: emqx

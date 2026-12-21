@@ -1,0 +1,43 @@
+# Runs mqtt_load.py inside the cluster (no ngrok in the path, so the test
+# measures the system, not the tunnel). Use ./run.sh instead of applying by hand.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mqtt-load
+  namespace: iot-infra
+  labels:
+    app: mqtt-load
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: mqtt-load
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load
+          image: python:3.12-slim
+          command: ["sh", "-c", "pip install -q --root-user-action=ignore paho-mqtt==1.6.1 && python -u /scripts/mqtt_load.py"]
+          env:
+            - name: STAGES
+              value: "10:60,50:120,100:120,10:60"
+            - name: INTERVAL
+              value: "1"
+            - name: REGISTRATION_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: api-token
+                  key: REGISTRATION_API_TOKEN
+                  optional: true
+          resources:
+            requests: {cpu: "100m", memory: "128Mi"}
+            limits: {cpu: "1", memory: "512Mi"}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: mqtt-load-script

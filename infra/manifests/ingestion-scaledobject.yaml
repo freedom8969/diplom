@@ -1,0 +1,25 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: ingestion-service-scaler
+  namespace: iot-infra
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ingestion-service
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  cooldownPeriod: 30
+  pollingInterval: 10
+  triggers:
+  - type: prometheus
+    metadata:
+      serverAddress: http://prometheus-stack-kube-prom-prometheus.monitoring.svc.cluster.local:9090
+      metricName: iot_messages_rate
+      query: sum(rate(iot_messages_processed_total[1m]))
+      # KEDA (AverageValue): replicas = ceil(rate / threshold), i.e. one replica
+      # per 5 msg/s. Correct only because of the shared subscription
+      # ($share/ingestion/...): without it every replica received every message,
+      # the processed rate grew with the replica count and KEDA scaled to max.
+      threshold: '5'

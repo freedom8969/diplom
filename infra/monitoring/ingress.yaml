@@ -1,0 +1,58 @@
+# Web UIs of the monitoring stack (no kubectl port-forward needed).
+# Grafana has its own login; Prometheus and Alertmanager have none, so they are
+# protected with basic auth at the ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-ingress
+  namespace: monitoring
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: grafana.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-stack-grafana
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-basic-auth-ingress
+  namespace: monitoring
+  annotations:
+    # after monitoring-ingress has released the prometheus/alertmanager hosts
+    argocd.argoproj.io/sync-wave: "1"
+    # Login/password from .env (WEB_USER / WEB_PASSWORD), Secret web-basic-auth
+    # is created by scripts/apply-secrets.sh.
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: web-basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "IoT SRE"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: prometheus.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-stack-kube-prom-prometheus
+                port:
+                  number: 9090
+    - host: alertmanager.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-stack-kube-prom-alertmanager
+                port:
+                  number: 9093

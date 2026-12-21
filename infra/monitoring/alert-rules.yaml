@@ -1,0 +1,288 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: iot-alerts
+  namespace: iot-infra
+  labels:
+    release: prometheus-stack
+spec:
+  # Two audiences (label "audience"):
+  #   user      - the owner of the house. Sent to Telegram by Alertmanager
+  #               (prometheus-values.yaml), written in plain language: what
+  #               happened, what it means for the climate, what to do.
+  #               The "resolved" annotation is the "back to normal" message;
+  #               "details" (technical hints) stays out of Telegram.
+  #   operator  - internals of the platform. Not sent anywhere; visible in
+  #               Grafana (IoT SRE Overview) and Alertmanager.
+  groups:
+  - name: iot-devices
+    rules:
+    # Registered real devices with their names (load-test devices excluded).
+    # After a rename replicas may briefly disagree; topk takes the name the
+    # most recently loaded (the value of iot_device_info is the load time).
+    - record: iot:device:info
+      expr: |
+        topk by (device_id) (1,
+          max by (device_id, name, type) (iot_device_info{device_id!~"(load|exp[0-9]+)-.*"})
+        ) * 0 + 1
+
+    - alert: IoTDeviceOffline
+      expr: |
+        (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds))
+          * on (device_id) group_left (name, type) iot:device:info
+        > 60
+      for: 1m
+      # A restarting ingestion pod briefly exports nothing; do not report
+      # "back online" because of that.
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Датчик «{{ $labels.name }}» не на зв'язку"
+        description: >-
+          Від датчика немає даних уже {{ $value | humanizeDuration }}.
+          {{ if eq $labels.type "indoor" }}Поки він офлайн, клімат у цьому приміщенні не регулюється.{{ else }}Показники погоди надворі не оновлюються.{{ end }}
+          Перевірте живлення датчика та Wi-Fi.
+        resolved: "Датчик «{{ $labels.name }}» знову на зв'язку"
+
+    - alert: IoTRoomTooCold
+      expr: |
+        (
+          max by (device_id) (iot_device_temperature_celsius)
+            < on (device_id) max by (device_id) (iot_device_target_temperature_celsius) - 3
+        )
+        * on (device_id) group_left (name, type) iot:device:info{type="indoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 15m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Холодно: «{{ $labels.name }}»"
+        description: >-
+          Температура {{ $value | printf "%.1f" }} °C, а задано
+          {{ with printf "max(iot_device_target_temperature_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C.
+          Обігрів увімкнений, але за 15 хв температура не піднялась.
+          Перевірте котел і чи не відчинені вікна.
+        resolved: "«{{ $labels.name }}»: температура повернулась до норми"
+
+    - alert: IoTRoomTooHot
+      expr: |
+        (
+          min by (device_id) (iot_device_temperature_celsius)
+            > on (device_id) max by (device_id) (iot_device_target_temperature_celsius) + 3
+        )
+        * on (device_id) group_left (name, type) iot:device:info{type="indoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 30m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Жарко: «{{ $labels.name }}»"
+        description: >-
+          Температура {{ $value | printf "%.1f" }} °C, а задано
+          {{ with printf "max(iot_device_target_temperature_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C.
+          Обігрів вимкнений, а охолоджувати система не вміє.
+          Провітріть приміщення або закрийте штори від сонця.
+        resolved: "«{{ $labels.name }}»: температура повернулась до норми"
+
+    - alert: IoTRoomTooDry
+      expr: |
+        (
+          max by (device_id) (iot_device_humidity_percent)
+            < on (device_id) max by (device_id) (iot_device_target_humidity_percent) - 10
+        )
+        * on (device_id) group_left (name, type) iot:device:info{type="indoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 30m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Сухе повітря: «{{ $labels.name }}»"
+        description: >-
+          Вологість {{ $value | printf "%.0f" }} %, а задано
+          {{ with printf "max(iot_device_target_humidity_percent{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.0f" }}{{ end }} %.
+          Зволожувач увімкнений, але вологість не зростає.
+          Перевірте, чи є вода у зволожувачі.
+        resolved: "«{{ $labels.name }}»: вологість повернулась до норми"
+
+    - alert: IoTRoomTooHumid
+      expr: |
+        (
+          min by (device_id) (iot_device_humidity_percent)
+            > on (device_id) max by (device_id) (iot_device_target_humidity_percent) + 10
+        )
+        * on (device_id) group_left (name, type) iot:device:info{type="indoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 30m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Висока вологість: «{{ $labels.name }}»"
+        description: >-
+          Вологість {{ $value | printf "%.0f" }} %, а задано
+          {{ with printf "max(iot_device_target_humidity_percent{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.0f" }}{{ end }} %.
+          Осушувач увімкнений, але вологість не знижується.
+          Провітріть приміщення і перевірте осушувач.
+        resolved: "«{{ $labels.name }}»: вологість повернулась до норми"
+
+    # Outdoor sensors: the norm the user set in the bot, target +/- tolerance
+    # (iot_device_temperature_tolerance_celsius exists only if a norm is set).
+    - record: iot:device:temperature_norm_upper
+      expr: max by (device_id) (iot_device_target_temperature_celsius) + on (device_id) max by (device_id) (iot_device_temperature_tolerance_celsius)
+    - record: iot:device:temperature_norm_lower
+      expr: max by (device_id) (iot_device_target_temperature_celsius) - on (device_id) max by (device_id) (iot_device_temperature_tolerance_celsius)
+
+    - alert: IoTOutdoorAboveNorm
+      expr: |
+        (avg by (device_id) (iot_device_temperature_celsius) > on (device_id) iot:device:temperature_norm_upper)
+        * on (device_id) group_left (name, type) iot:device:info{type="outdoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 5m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Вище норми: «{{ $labels.name }}»"
+        description: >-
+          Температура {{ $value | printf "%.1f" }} °C перевищує вашу норму
+          {{ with printf "max(iot_device_target_temperature_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }}
+          ± {{ with printf "max(iot_device_temperature_tolerance_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C
+          (верхня межа {{ with printf "iot:device:temperature_norm_upper{device_id='%s'}" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C).
+          Норму можна змінити в боті: ⚙️ Клімат і норми.
+        resolved: "«{{ $labels.name }}»: температура повернулась у межі норми"
+
+    - alert: IoTOutdoorBelowNorm
+      expr: |
+        (avg by (device_id) (iot_device_temperature_celsius) < on (device_id) iot:device:temperature_norm_lower)
+        * on (device_id) group_left (name, type) iot:device:info{type="outdoor"}
+        and on (device_id) (time() - max by (device_id) (iot_device_last_seen_timestamp_seconds)) < 120
+      for: 5m
+      keep_firing_for: 2m
+      labels:
+        severity: warning
+        audience: user
+      annotations:
+        summary: "Нижче норми: «{{ $labels.name }}»"
+        description: >-
+          Температура {{ $value | printf "%.1f" }} °C нижча за вашу норму
+          {{ with printf "max(iot_device_target_temperature_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }}
+          ± {{ with printf "max(iot_device_temperature_tolerance_celsius{device_id='%s'})" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C
+          (нижня межа {{ with printf "iot:device:temperature_norm_lower{device_id='%s'}" $labels.device_id | query }}{{ . | first | value | printf "%.1f" }}{{ end }} °C).
+          Норму можна змінити в боті: ⚙️ Клімат і норми.
+        resolved: "«{{ $labels.name }}»: температура повернулась у межі норми"
+
+  - name: iot-pipeline
+    rules:
+    # ------------------------------------------------- user: the system is down
+    - alert: IngestionServiceDown
+      expr: absent(up{job="ingestion-service"} == 1)
+      for: 1m
+      labels:
+        severity: critical
+        audience: user
+      annotations:
+        summary: "Система керування кліматом не працює"
+        description: >-
+          Дані від датчиків не обробляються, автоматичне керування кліматом зупинене,
+          бот не показує актуальні показники. Система намагається відновитися сама.
+        details: "Жоден под ingestion-service не відповідає."
+        resolved: "Система керування кліматом знову працює"
+
+    - alert: IngestionMqttDisconnected
+      expr: max(iot_mqtt_connected) == 0
+      for: 1m
+      labels:
+        severity: critical
+        audience: user
+      annotations:
+        summary: "Немає зв'язку з датчиками"
+        description: >-
+          Система втратила з'єднання з MQTT-брокером: показники датчиків не надходять,
+          автоматичне керування кліматом зупинене. Система намагається відновитися сама.
+        details: "Перевірте под emqx."
+        resolved: "Зв'язок із датчиками відновлено"
+
+    - alert: IngestionNotSubscribed
+      expr: max(iot_mqtt_connected) == 1 and max(iot_mqtt_subscribed) == 0
+      for: 1m
+      labels:
+        severity: critical
+        audience: user
+      annotations:
+        summary: "Показники датчиків не надходять"
+        description: >-
+          Зв'язок із брокером є, але показники датчиків не приймаються,
+          автоматичне керування кліматом зупинене.
+        details: "Брокер відхилив підписку (ACL), перевірте mqtt-auth."
+        resolved: "Показники датчиків знову надходять"
+
+    # Graceful degradation: the database is unavailable, telemetry is buffered
+    # in memory. The climate control works, data is lost only if a pod dies now.
+    - alert: IngestionWriteBuffering
+      expr: max(iot_write_buffer_size) > 0
+      for: 1m
+      labels:
+        severity: critical
+        audience: user
+      annotations:
+        summary: "Історія показників тимчасово не зберігається"
+        description: >-
+          Керування кліматом працює, але база даних недоступна: нові показники
+          ({{ $value }}) поки зберігаються в пам'яті, графіки та історія в боті
+          оновляться після відновлення.
+        details: "Перевірте timescaledb-0, runbook docs/runbooks/ingestion-errors.md."
+        resolved: "Історія показників знову зберігається, пропущені дані дописано"
+
+    # ------------------------------------------------- operator
+    # p95 instead of the mean: an average hides the slow tail.
+    - alert: HighIngestionLatency
+      expr: |
+        histogram_quantile(0.95,
+          sum by (le) (rate(iot_message_processing_seconds_bucket[5m]))
+        ) > 0.5
+      for: 2m
+      labels:
+        severity: warning
+        audience: operator
+      annotations:
+        summary: "Висока затримка обробки телеметрії"
+        description: "p95 обробки повідомлення {{ $value | humanizeDuration }} (> 500 мс) протягом 2 хв."
+
+    - alert: DeviceRegistryStale
+      expr: max(iot_device_registry_age_seconds) > 120
+      for: 1m
+      labels:
+        severity: warning
+        audience: operator
+      annotations:
+        summary: "Кеш реєстру пристроїв не оновлюється"
+        description: "Автентифікація MQTT працює за копією віком {{ $value | humanizeDuration }}; нові пристрої не будуть допущені."
+
+    - alert: IoTInvalidMessagesSpike
+      expr: sum(rate(iot_messages_processed_total{status=~"invalid|rejected_unregistered"}[5m])) > 0.1
+      for: 5m
+      labels:
+        severity: info
+        audience: operator
+      annotations:
+        summary: "Багато некоректних повідомлень від пристроїв"
+        description: "Пристрої надсилають невалідні дані або незареєстровані device_id (не впливає на SLO)."
+
+    - alert: IoTPodCrashLooping
+      expr: increase(kube_pod_container_status_restarts_total{namespace="iot-infra"}[15m]) > 3
+      labels:
+        severity: warning
+        audience: operator
+      annotations:
+        summary: "Под {{ $labels.pod }} часто перезапускається"
+        description: "{{ $labels.container }} перезапустився {{ $value }} разів за 15 хв."

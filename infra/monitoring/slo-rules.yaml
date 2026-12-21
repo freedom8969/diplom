@@ -1,0 +1,101 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: iot-slo-rules
+  namespace: iot-infra
+  labels:
+    release: prometheus-stack
+spec:
+  groups:
+  # ---------------------------------------------------------------------------
+  # SLI recording rules. See docs/slo-sli.md.
+  #
+  # Availability SLI = success / (success + error).
+  # "invalid" and "rejected_unregistered" are client-side problems (like HTTP
+  # 4xx) and are excluded, otherwise a misbehaving device would burn our budget.
+  # ---------------------------------------------------------------------------
+  - name: iot-slo-recording
+    rules:
+    - record: iot:sli_error_ratio:rate5m
+      expr: |
+        (sum(rate(iot_messages_processed_total{status="error"}[5m])) or vector(0))
+        /
+        sum(rate(iot_messages_processed_total{status=~"success|error"}[5m]))
+    - record: iot:sli_error_ratio:rate30m
+      expr: |
+        (sum(rate(iot_messages_processed_total{status="error"}[30m])) or vector(0))
+        /
+        sum(rate(iot_messages_processed_total{status=~"success|error"}[30m]))
+    - record: iot:sli_error_ratio:rate1h
+      expr: |
+        (sum(rate(iot_messages_processed_total{status="error"}[1h])) or vector(0))
+        /
+        sum(rate(iot_messages_processed_total{status=~"success|error"}[1h]))
+    - record: iot:sli_error_ratio:rate6h
+      expr: |
+        (sum(rate(iot_messages_processed_total{status="error"}[6h])) or vector(0))
+        /
+        sum(rate(iot_messages_processed_total{status=~"success|error"}[6h]))
+    - record: iot:sli_availability:ratio_rate7d
+      expr: |
+        sum(increase(iot_messages_processed_total{status="success"}[7d]))
+        /
+        sum(increase(iot_messages_processed_total{status=~"success|error"}[7d]))
+
+    # Latency SLI = share of messages processed faster than 200 ms.
+    # 0.2 is an explicit histogram bucket in the ingestion service.
+    - record: iot:sli_latency_good_ratio:rate5m
+      expr: |
+        sum(rate(iot_message_processing_seconds_bucket{le="0.2"}[5m]))
+        /
+        sum(rate(iot_message_processing_seconds_count[5m]))
+    - record: iot:sli_latency_good_ratio:rate7d
+      expr: |
+        sum(increase(iot_message_processing_seconds_bucket{le="0.2"}[7d]))
+        /
+        sum(increase(iot_message_processing_seconds_count[7d]))
+
+    # Remaining error budget (1 = untouched, 0 = exhausted, <0 = SLO violated).
+    - record: iot:error_budget_remaining:availability_7d
+      expr: 1 - ((1 - iot:sli_availability:ratio_rate7d) / (1 - 0.995))
+    - record: iot:error_budget_remaining:latency_7d
+      expr: 1 - ((1 - iot:sli_latency_good_ratio:rate7d) / (1 - 0.99))
+
+  # ---------------------------------------------------------------------------
+  # Multi-window, multi-burn-rate alerts (Google SRE Workbook, ch. 5).
+  # A long window proves the problem is significant, a short window proves it
+  # is still happening (fast reset after recovery).
+  # ---------------------------------------------------------------------------
+  - name: iot-slo-alerts
+    rules:
+    - alert: IoTAvailabilitySloFastBurn
+      expr: |
+        iot:sli_error_ratio:rate1h > (14.4 * (1 - 0.995))
+        and
+        iot:sli_error_ratio:rate5m > (14.4 * (1 - 0.995))
+      for: 2m
+      labels:
+        severity: critical
+        audience: user
+      annotations:
+        summary: "Частина показників датчиків втрачається"
+        description: >-
+          Помітна частка показників не обробляється: у графіках будуть пропуски,
+          керування кліматом може запізнюватися.
+        details: >-
+          Error budget availability SLO витрачається у 14.4 раза швидше за допустиме
+          (вікна 1h і 5m). Runbook: docs/runbooks/ingestion-errors.md
+        resolved: "Показники датчиків знову обробляються без втрат"
+
+    - alert: IoTAvailabilitySloSlowBurn
+      expr: |
+        iot:sli_error_ratio:rate6h > (6 * (1 - 0.995))
+        and
+        iot:sli_error_ratio:rate30m > (6 * (1 - 0.995))
+      for: 15m
+      labels:
+        severity: warning
+        audience: operator
+      annotations:
+        summary: "Повільне вичерпання error budget (availability SLO)"
+        description: "Частка помилок обробки у 6 разів перевищує допустиму (вікна 6h і 30m)."

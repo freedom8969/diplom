@@ -1,0 +1,117 @@
+# ngrok agent inside the cluster: exposes EMQX (TCP 1883) to the internet for
+# Wokwi. Replaces `kubectl port-forward` + `ngrok tcp 1883` on the laptop.
+# The current public address: http://ngrok.local (or ./scripts/ngrok-url.sh).
+#
+# Token: NGROK_AUTHTOKEN in .env (scripts/apply-secrets.sh).
+#
+# Free plan = one agent session at a time: stop any ngrok running on the
+# laptop, otherwise this pod fails with ERR_NGROK_108.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ngrok-config
+  namespace: iot-infra
+data:
+  ngrok.yml: |
+    version: "2"
+    web_addr: 0.0.0.0:4040
+    log: stdout
+    log_format: logfmt
+    tunnels:
+      emqx-mqtt:
+        proto: tcp
+        addr: emqx-service.iot-infra.svc.cluster.local:1883
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ngrok
+  namespace: iot-infra
+  labels:
+    app: ngrok
+spec:
+  replicas: 1
+  # Recreate: the free plan allows only one session, a rolling update would
+  # start the new agent while the old one still holds it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ngrok
+  template:
+    metadata:
+      labels:
+        app: ngrok
+    spec:
+      containers:
+        - name: ngrok
+          image: ngrok/ngrok:3-alpine
+          args: ["start", "--all", "--config", "/etc/ngrok/ngrok.yml"]
+          env:
+            - name: NGROK_AUTHTOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ngrok-authtoken
+                  key: NGROK_AUTHTOKEN
+          ports:
+            - containerPort: 4040
+              name: inspector
+          readinessProbe:
+            httpGet:
+              path: /api/tunnels
+              port: inspector
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/tunnels
+              port: inspector
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests: {cpu: "20m", memory: "32Mi"}
+            limits: {cpu: "200m", memory: "128Mi"}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ngrok
+      volumes:
+        - name: config
+          configMap:
+            name: ngrok-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ngrok
+  namespace: iot-infra
+spec:
+  selector:
+    app: ngrok
+  ports:
+    - name: inspector
+      port: 4040
+      targetPort: 4040
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ngrok-ingress
+  namespace: iot-infra
+  annotations:
+    # Login/password from .env (WEB_USER / WEB_PASSWORD), Secret web-basic-auth
+    # is created by scripts/apply-secrets.sh.
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: web-basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "IoT SRE"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ngrok.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ngrok
+                port:
+                  number: 4040

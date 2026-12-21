@@ -1,0 +1,20 @@
+# Metrics of the platform components for the "IoT Platform" dashboard.
+# (EMQX has its own ServiceMonitor next to the broker in infra/manifests/emqx.yaml,
+# ingestion-service and device-simulator likewise.)
+#
+# ArgoCD: argocd_app_info{sync_status, health_status} of every Application -
+# the GitOps state of the whole system on one panel.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argocd-metrics
+  namespace: argocd
+  labels:
+    release: prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-metrics
+  endpoints:
+  - port: metrics
+    interval: 30s

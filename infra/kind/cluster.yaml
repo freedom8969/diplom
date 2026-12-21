@@ -1,0 +1,15 @@
+# kind create cluster --config infra/kind/cluster.yaml
+# Single-node cluster used for the diploma (kindest/node v1.29.2).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: iot-sre-cluster
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.29.2
+    # Ingress (80/443) and MQTT are published on the host, so /etc/hosts
+    # points to 127.0.0.1 on any machine (Linux, macOS/Windows Docker Desktop,
+    # where the node IP is not reachable from the host).
+    extraPortMappings:
+      - {containerPort: 80, hostPort: 80}
+      - {containerPort: 443, hostPort: 443}
+      - {containerPort: 31883, hostPort: 1883}    # EMQX MQTT for local clients

@@ -1,0 +1,50 @@
+# Secret telegram-secret (TELEGRAM_BOT_TOKEN, ALLOWED_USER_IDS) is created from .env
+# by scripts/apply-secrets.sh - tokens are not stored in git.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telegram-bot
+  namespace: iot-infra
+  labels:
+    app: telegram-bot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: telegram-bot
+  template:
+    metadata:
+      labels:
+        app: telegram-bot
+    spec:
+      containers:
+        - name: telegram-bot
+          image: telegram-bot:v12
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: telegram-secret
+                  key: TELEGRAM_BOT_TOKEN
+            - name: ALLOWED_USER_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: telegram-secret
+                  key: ALLOWED_USER_IDS
+                  optional: true
+            - name: REGISTRATION_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: api-token
+                  key: REGISTRATION_API_TOKEN
+                  optional: true
+            - name: INGESTION_API_URL
+              value: "http://ingestion-service.iot-infra.svc.cluster.local:8000"
+          resources:
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+            requests:
+              cpu: "50m"
+              memory: "64Mi"

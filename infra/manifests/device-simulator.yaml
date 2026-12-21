@@ -1,0 +1,80 @@
+# Virtual ESP32 devices - alternative to running the firmware in Wokwi.
+# Add a sensor in the Telegram bot with a device_id starting with "sim-"
+# (e.g. sim-kitchen) and it starts publishing within POLL_SECONDS; delete it
+# in the bot and it stops. Real Wokwi devices (other ids) are not affected.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: device-simulator
+  namespace: iot-infra
+  labels:
+    app: device-simulator
+spec:
+  replicas: 1
+  # Recreate: two simulator pods would publish as the same devices at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: device-simulator
+  template:
+    metadata:
+      labels:
+        app: device-simulator
+    spec:
+      containers:
+        - name: device-simulator
+          image: device-simulator:v1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MQTT_HOST
+              value: "emqx-service"
+            - name: API_URL
+              value: "http://ingestion-service:8000"
+            - name: SIM_PREFIX
+              value: "sim-"
+            - name: POLL_SECONDS
+              value: "10"
+            - name: TELEMETRY_INTERVAL
+              value: "4"
+          ports:
+            - containerPort: 9100
+              name: metrics
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 20
+          resources:
+            requests: {cpu: "20m", memory: "48Mi"}
+            limits: {cpu: "200m", memory: "128Mi"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: device-simulator
+  namespace: iot-infra
+  labels:
+    app: device-simulator
+spec:
+  selector:
+    app: device-simulator
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: device-simulator
+  namespace: iot-infra
+  labels:
+    release: prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: device-simulator
+  endpoints:
+    - port: metrics
+      interval: 15s

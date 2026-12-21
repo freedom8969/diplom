@@ -1,0 +1,14 @@
+| Сценарій | Конфігурація | mttr_s | delivery_ratio | lost | processing_errors | p95_before_ms | p95_max_during_ms | max_replicas | pod_restarts | budget_burn_rate | weekly_budget_used_pct |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| db-network-delay | baseline | 179.0 | 0.71726 | 4080 | 0 | 9.5 | 1075.0 | 1.0 | 0.0 | 56.55 | 4.497 |
+| db-network-delay | full | 180.0 | 1.0 | 0 | 0 | 9.7 | 1060.0 | 5.0 | 0.0 | 0.0 | 0.0 |
+| db-pod-failure | baseline | 0.0 | 1.0 | 0 | 0 | 8.5 | 8.4 | 1.0 | 0.0 | 0.0 | 0.0 |
+| db-pod-failure | full | 0.0 | 1.0 | 0 | 0 | 9.8 | 10.4 | 5.0 | 0.0 | 0.0 | 0.0 |
+| emqx-pod-kill | baseline | 51.0 | 0.98439 | 141 | 0 | 9.7 | 11.2 | 1.0 | 0.0 | 3.12 | 0.155 |
+| emqx-pod-kill | full | 37.0 | 0.99535 | 42 | 0 | 9.1 | 73.8 | 5.0 | 0.0 | 0.93 | 0.046 |
+| ingestion-cpu-stress | baseline | 18.0 | 1.0 | 0 | 0 | 9.7 | 93.7 | 1.0 | 0.0 | 0.0 | 0.0 |
+| ingestion-cpu-stress | full | 0.0 | 1.0 | 0 | 0 | 9.8 | 90.1 | 5.0 | 0.0 | 0.0 | 0.0 |
+| ingestion-mqtt-partition | baseline | 60.0 | 0.93204 | 736 | 0 | 7.6 | 9.7 | 1.0 | 0.0 | 13.59 | 0.811 |
+| ingestion-mqtt-partition | full | 59.0 | 1.02382 | 0 | 0 | 9.8 | 24.8 | 5.0 | 0.0 | 0.0 | 0.0 |
+| ingestion-pod-kill | baseline | 13.0 | 0.94939 | 457 | 0 | 9.7 | 13.9 | 1.0 | 0.0 | 10.12 | 0.504 |
+| ingestion-pod-kill | full | 0.0 | 1.0 | 0 | 0 | 9.8 | 9.9 | 5.0 | 0.0 | 0.0 | 0.0 |

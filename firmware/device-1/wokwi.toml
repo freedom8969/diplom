@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+firmware = "build/esp32.esp32.esp32/sketch_nov14a.ino.merged.bin"
+elf = "build/esp32.esp32.esp32/sketch_nov14a.ino.elf"

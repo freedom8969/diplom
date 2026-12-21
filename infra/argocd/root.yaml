@@ -1,0 +1,25 @@
+# App of apps: the ONLY manifest applied by hand (after installing ArgoCD).
+#   ./scripts/apply-secrets.sh && kubectl apply -f infra/argocd/root.yaml
+# Everything else in the cluster is created from git by the Applications in
+# infra/argocd/apps/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://gitlab.com/maxfediura/maksik_diplom.git'
+    targetRevision: HEAD
+    path: infra/argocd
+    directory:
+      recurse: true
+      exclude: 'root.yaml'
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

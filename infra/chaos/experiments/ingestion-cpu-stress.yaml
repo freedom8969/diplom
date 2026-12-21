@@ -1,0 +1,23 @@
+# Сценарій 6: вичерпання CPU в ingestion-service (ліміт 300m) на 180 с.
+# Очікування: троттлінг, ріст латентності; HPA/KEDA додає репліки.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: ingestion-cpu-stress
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Вичерпання CPU ingestion"
+    experiment.iot/fault: "100% CPU у подах ingestion-service (ліміт 300m), 180 с"
+    experiment.iot/checks: "троттлінг, латентність, автоскейлінг"
+    experiment.iot/hypothesis: "латентність зростає, але залишається в межах SLO; втрат немає"
+spec:
+  mode: all
+  duration: "180s"
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: ingestion-service
+  stressors:
+    cpu:
+      workers: 2
+      load: 100

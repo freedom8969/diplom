@@ -1,0 +1,20 @@
+# Сценарій 1: раптова загибель одного пода ingestion-service.
+# Очікування: Deployment створює новий под; з кількома репліками (KEDA)
+# повідомлення shared subscription переходять на живі репліки.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: ingestion-pod-kill
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Загибель пода ingestion-service"
+    experiment.iot/fault: "kill одного пода ingestion-service"
+    experiment.iot/checks: "self-healing, резервування реплік (shared subscription)"
+    experiment.iot/hypothesis: "Deployment створює новий под; з кількома репліками повідомлення переходять на живі репліки без втрат"
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: ingestion-service

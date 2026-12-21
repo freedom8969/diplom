@@ -1,0 +1,41 @@
+# Helm chart keda 2.21.0.
+# Values come from this repository (multi-source "$values" reference).
+# ignoreDifferences: caBundle is injected at runtime by the KEDA operator (cert rotation).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keda
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: https://kedacore.github.io/charts
+    chart: keda
+    targetRevision: 2.21.0
+    helm:
+      releaseName: keda
+  - repoURL: https://gitlab.com/maxfediura/maksik_diplom.git
+    targetRevision: HEAD
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: keda
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    - RespectIgnoreDifferences=true
+  ignoreDifferences:
+  - group: apiregistration.k8s.io
+    kind: APIService
+    name: v1beta1.external.metrics.k8s.io
+    jsonPointers:
+    - /spec/caBundle
+  - group: admissionregistration.k8s.io
+    kind: ValidatingWebhookConfiguration
+    jqPathExpressions:
+    - .webhooks[]?.clientConfig.caBundle
+    name: keda-admission

@@ -1,0 +1,29 @@
+# Values of the official kind provider manifest (hack/manifest-templates/provider/kind)
+# at controller-v1.15.1, so the Helm release matches what was installed by kubectl.
+controller:
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  hostPort:
+    enabled: true
+  terminationGracePeriodSeconds: 0
+  service:
+    # kind has no load balancer: a LoadBalancer Service stays <pending> forever,
+    # ArgoCD then waits for it to become healthy and the sync never finishes.
+    # Traffic goes through hostPort 80/443 anyway.
+    type: NodePort
+  watchIngressWithoutClass: true
+
+  tolerations:
+    - key: "node-role.kubernetes.io/master"
+      operator: "Equal"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Equal"
+      effect: "NoSchedule"
+
+  publishService:
+    enabled: false
+  extraArgs:
+    publish-status-address: localhost

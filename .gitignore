@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Arduino / Wokwi build output (rebuild in Arduino IDE: Sketch -> Export compiled binary)
+firmware/*/build/
+
+# All tokens and passwords live in .env, stored outside git (see infra/secrets/README.md)
+.env
+*.env
+!.env.example
+infra/secrets/*.local.yaml

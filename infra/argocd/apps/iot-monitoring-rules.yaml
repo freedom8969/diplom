@@ -1,0 +1,23 @@
+# Monitoring resources of the project: alert and SLO rules, dashboards, the
+# TimescaleDB data source, ServiceMonitors and ingresses. prometheus-values.yaml
+# is not included: it holds Helm values for the kube-prometheus-stack app.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: iot-monitoring-rules
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://gitlab.com/maxfediura/maksik_diplom.git'
+    targetRevision: HEAD
+    path: infra/monitoring
+    directory:
+      include: '{alert-rules.yaml,slo-rules.yaml,grafana-dashboard.yaml,grafana-datasource-timescaledb.yaml,ingress.yaml,servicemonitors.yaml}'
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: iot-infra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

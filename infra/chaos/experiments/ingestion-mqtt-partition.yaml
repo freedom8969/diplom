@@ -1,0 +1,28 @@
+# Сценарій 5: мережевий розділ між ingestion-service і брокером на 60 с.
+# Очікування: iot_mqtt_connected=0, алерт IngestionMqttDisconnected,
+# автоматичне перепідключення після зняття розділу.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: ingestion-mqtt-partition
+  namespace: iot-infra
+  annotations:
+    experiment.iot/title: "Розділ ingestion ↔ EMQX"
+    experiment.iot/fault: "мережевий розділ між ingestion-service і брокером, 60 с"
+    experiment.iot/checks: "перепідключення, черга сесії брокера, алертинг"
+    experiment.iot/hypothesis: "повідомлення накопичуються в сесії брокера й доставляються після відновлення зв'язку"
+spec:
+  action: partition
+  mode: all
+  duration: "60s"
+  selector:
+    namespaces: [iot-infra]
+    labelSelectors:
+      app: ingestion-service
+  direction: both
+  target:
+    mode: all
+    selector:
+      namespaces: [iot-infra]
+      labelSelectors:
+        app: emqx

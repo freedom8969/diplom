@@ -1,0 +1,22 @@
+# Values of the chaos-mesh Helm chart (ArgoCD app infra/argocd/apps/chaos-mesh.yaml).
+chaosDaemon:
+  # kind uses containerd
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+controllerManager:
+  replicaCount: 1
+  # Chaos may only target namespaces annotated chaos-mesh.org/inject=enabled
+  # (iot-infra). Protects the monitoring stack from accidental experiments.
+  enableFilterNamespace: true
+dashboard:
+  # No RBAC token login in the UI; protected by basic auth at the ingress instead.
+  securityMode: false
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/auth-type: basic
+      nginx.ingress.kubernetes.io/auth-secret: web-basic-auth
+      nginx.ingress.kubernetes.io/auth-realm: "IoT SRE"
+    hosts:
+      - name: chaos.local

@@ -1,0 +1,33 @@
+{
+  "run_id": "20261129-115052",
+  "scenario": "db-network-delay",
+  "config": "full",
+  "version": "v8",
+  "devices": 30,
+  "msg_per_s_target": 30.0,
+  "warmup_s": 120,
+  "chaos_s": 180,
+  "observe_s": 180,
+  "sent": 14431,
+  "stored": 14431,
+  "lost": 0,
+  "processing_errors": 0,
+  "delivery_ratio": 1.0,
+  "throughput_before_msg_s": 30.0,
+  "mttr_s": 0.0,
+  "impact_detected_at_s": null,
+  "p95_before_ms": 23.2,
+  "p95_max_during_ms": 74.0,
+  "max_replicas": 5.0,
+  "pod_restarts": 0.0,
+  "budget_burn_rate": 0.0,
+  "weekly_budget_used_pct": 0.0,
+  "alerts_first_firing_s": {
+    "IoTDeviceOffline": 270
+  },
+  "t_start": 1795945861.0,
+  "t_inject": 1795945981.0001097,
+  "t_chaos_end": 1795946161.9111784,
+  "t_end": 1795946341.0,
+  "valid": true
+}

@@ -1,0 +1,43 @@
+# Helm chart kube-prometheus-stack 91.7.0.
+# Values come from this repository (multi-source "$values" reference).
+# ignoreDifferences: caBundle is patched by the chart's admission job.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 91.7.0
+    helm:
+      releaseName: prometheus-stack
+      valueFiles:
+      - $values/infra/monitoring/prometheus-values.yaml
+  - repoURL: https://gitlab.com/maxfediura/maksik_diplom.git
+    targetRevision: HEAD
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    - RespectIgnoreDifferences=true
+  ignoreDifferences:
+  - group: admissionregistration.k8s.io
+    kind: MutatingWebhookConfiguration
+    jqPathExpressions:
+    - .webhooks[]?.clientConfig.caBundle
+    name: prometheus-stack-kube-prom-admission
+  - group: admissionregistration.k8s.io
+    kind: ValidatingWebhookConfiguration
+    jqPathExpressions:
+    - .webhooks[]?.clientConfig.caBundle
+    name: prometheus-stack-kube-prom-admission
